@@ -1,3 +1,3 @@
-module github.com/Tensai75/nntp
+module github.com/torrin-app/nntp
 
 go 1.16
