@@ -714,6 +714,17 @@ func (c *Conn) Quit() error {
 	return err
 }
 
+// SetReadDeadline bounds reads on the underlying connection so a stalled server
+// cannot block a read forever; a zero time clears it. Unlike Close/Quit (which
+// do protocol I/O on the shared reader), this is safe to call concurrently with
+// a Read already in progress -- the blocked Read returns an i/o timeout.
+func (c *Conn) SetReadDeadline(t time.Time) error {
+	if nc, ok := c.conn.(interface{ SetReadDeadline(time.Time) error }); ok {
+		return nc.SetReadDeadline(t)
+	}
+	return nil
+}
+
 // Functions after this point are mostly copy-pasted from http
 // (though with some modifications). They should be factored out to
 // a common library.
