@@ -188,10 +188,24 @@ func maybeId(cmd, id string) string {
 	return cmd
 }
 
+// DialTimeout bounds the TCP/TLS handshake, and bannerTimeout bounds the wait
+// for the server's greeting. A provider that soft-throttles a burst of opens
+// accepts the socket but withholds the banner; without these a connection hangs
+// forever in the pool factory and starves every worker.
+const (
+	DialTimeout   = 30 * time.Second
+	bannerTimeout = 30 * time.Second
+)
+
 func newConn(c net.Conn) (res *Conn, err error) {
 	res = &Conn{
 		conn: c,
 		r:    bufio.NewReaderSize(c, 4096),
+	}
+
+	if d, ok := c.(interface{ SetReadDeadline(time.Time) error }); ok {
+		d.SetReadDeadline(time.Now().Add(bannerTimeout))
+		defer d.SetReadDeadline(time.Time{})
 	}
 
 	if _, err = res.r.ReadString('\n'); err != nil {
@@ -209,7 +223,7 @@ func newConn(c net.Conn) (res *Conn, err error) {
 //
 //	conn, err := nntp.Dial("tcp", "my.news:nntp")
 func Dial(network, addr string) (*Conn, error) {
-	c, err := net.Dial(network, addr)
+	c, err := net.DialTimeout(network, addr, DialTimeout)
 	if err != nil {
 		return nil, err
 	}
@@ -219,7 +233,7 @@ func Dial(network, addr string) (*Conn, error) {
 // Same as Dial but handles TLS connections
 func DialTLS(network, addr string, config *tls.Config) (*Conn, error) {
 	// dial
-	c, err := tls.Dial(network, addr, config)
+	c, err := tls.DialWithDialer(&net.Dialer{Timeout: DialTimeout}, network, addr, config)
 	if err != nil {
 		return nil, err
 	}
